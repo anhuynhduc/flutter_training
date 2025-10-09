@@ -6,6 +6,7 @@ import 'package:project1/pages/card.dart';
 import 'package:project1/pages/home.dart';
 import 'package:project1/pages/profile.dart';
 import 'package:project1/pages/request.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 void main() {
   runApp(MyApp());
@@ -14,10 +15,17 @@ void main() {
 class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Ví dụ Widget Tree',
-      theme: ThemeData(primarySwatch: Colors.blue),
-      home: HomeScreen(),
+    return ScreenUtilInit(
+      designSize: const Size(360, 690),
+      minTextAdapt: true,
+      splitScreenMode: true,
+      builder: (context, child) {
+        return MaterialApp(
+          title: 'Flutter ScreenUtil Demo',
+          theme: ThemeData(primarySwatch: Colors.blue),
+          home: HomeScreen(),
+        );
+      },
     );
   }
 }
