@@ -1,238 +1,247 @@
 import 'package:flutter/material.dart';
-// import 'package:provider/provider.dart';
-// import 'package:flutter_riverpod/flutter_riverpod.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:project1/api/api_service.dart';
+import 'package:project1/components/loading.dart';
+import 'package:project1/components/postCard.dart';
+import 'package:project1/pages/postFormPage.dart';
 
-class RequestsPage extends StatelessWidget {
+class RequestsPage extends StatefulWidget {
   const RequestsPage({Key? key}) : super(key: key);
 
   @override
+  _RequestsPageState createState() => _RequestsPageState();
+}
+
+class _RequestsPageState extends State<RequestsPage> {
+  final ApiService _apiService = ApiService();
+  List<dynamic> _posts = [];
+  bool _isLoading = false;
+  bool _isLoadingMore = false;
+  String _error = '';
+  String _success = '';
+  int _page = 1;
+  final int _limit = 10;
+
+  void _fetchPosts({bool loadMore = false}) async {
+    if (_isLoading || _isLoadingMore) return;
+
+    setState(() {
+      if (loadMore) {
+        _isLoadingMore = true;
+      } else {
+        _isLoading = true;
+        _page = 1;
+      }
+      _error = '';
+      _success = '';
+    });
+
+    try {
+      if (!loadMore) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+      final posts = await _apiService.fetchData(
+        '/posts?_page=$_page&_limit=$_limit',
+      );
+      setState(() {
+        if (loadMore) {
+          _posts.addAll(posts);
+          _page++;
+        } else {
+          _posts = posts;
+        }
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Error: $e"),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _navigateToForm({
+    Map<String, dynamic>? post,
+    bool isEditMode = false,
+  }) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PostFormPage(post: post, isEditMode: isEditMode),
+      ),
+    );
+    if (result != null && result is Map<String, dynamic>) {
+      setState(() {
+        if (isEditMode) {
+          final index = _posts.indexWhere((p) => p['id'] == post!['id']);
+          if (index != -1) {
+            _posts[index] = result;
+          }
+        } else {
+          _posts.insert(0, result);
+        }
+        _success = isEditMode
+            ? 'Post updated successfully'
+            : 'Post created successfully';
+      });
+    }
+  }
+
+  void _deletePost(int id) async {
+    setState(() {
+      _isLoading = true;
+      _error = '';
+      _success = '';
+    });
+    try {
+      await _apiService.deleteData('/posts/$id');
+      setState(() {
+        _posts.removeWhere((post) => post['id'] == id); 
+        _success = 'Post deleted successfully';
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Post deleted successfully"),
+          backgroundColor: Color(0xFFFF6B6B),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Error: $e"),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchPosts();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      color: Colors.purple.shade50,
-      child: const Center(
-        child: Text(
-          'Requests Page',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+    return SafeArea(
+      child: Container(
+        color: Colors.white,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 32.0, 16.0, 16.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton(
+                    onPressed: () => _fetchPosts(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFFFF6B6B),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 12,
+                      ),
+                    ),
+                    child: const Text(
+                      'Refresh Posts',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  ElevatedButton(
+                    onPressed: () => _navigateToForm(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFFFF6B6B),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 12,
+                      ),
+                    ),
+                    child: const Text(
+                      'Create Post',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Text(_error, style: const TextStyle(color: Colors.red)),
+              ),
+            if (_success.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Text(
+                  _success,
+                  style: const TextStyle(color: Colors.green),
+                ),
+              ),
+            Expanded(
+              child: _isLoading
+                  ? const LoadingAnimation()
+                  : ListView.builder(
+                      itemCount:
+                          _posts.length + (_posts.length >= _limit ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == _posts.length) {
+                          return Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: ElevatedButton(
+                              onPressed: () => _fetchPosts(loadMore: true),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Color(0xFFFF6B6B),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                              ),
+                              child: _isLoadingMore
+                                  ? const SpinKitThreeBounce(
+                                      color: Colors.white,
+                                      size: 20.0,
+                                    )
+                                  : const Text('Load More', style: TextStyle(color: Colors.white),),
+                            ),
+                          );
+                        }
+                        final post = _posts[index];
+                        return PostCard(
+                          post: post,
+                          onEdit: () =>
+                              _navigateToForm(post: post, isEditMode: true),
+                          onDelete: () => _deletePost(post['id']),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
-
-
-// 1: setState()
-
-// class CounterWidget extends StatefulWidget {
-//   @override
-//   _CounterWidgetState createState() => _CounterWidgetState();
-// }
-
-// class _CounterWidgetState extends State<CounterWidget> {
-//   int _counter = 0;
-
-//   void _increment() {
-//     setState(() { _counter++; });  // Trigger rebuild
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Column(
-//       children: [
-//         Text('Counter: $_counter'),
-//         ElevatedButton(onPressed: _increment, child: Text('Increment')),
-//       ],
-//     );
-//   }
-// }
-
-// 2: InheritedWidget
-
-// class MyInheritedWidget extends InheritedWidget {
-//   final int counter;
-//   final Function(int) updateCounter;
-
-//   const MyInheritedWidget({
-//     super.key,
-//     required this.counter,
-//     required this.updateCounter,
-//     required super.child,
-//   });
-
-//   static MyInheritedWidget? of(BuildContext context) =>
-//       context.dependOnInheritedWidgetOfExactType<MyInheritedWidget>();
-
-//   @override
-//   bool updateShouldNotify(MyInheritedWidget oldWidget) =>
-//       counter != oldWidget.counter;  
-// }
-
-// class CounterApp extends StatefulWidget {
-//   @override
-//   _CounterAppState createState() => _CounterAppState();
-// }
-
-// class _CounterAppState extends State<CounterApp> {
-//   int _counter = 0;
-
-//   void _updateCounter(int value) {
-//     setState(() { _counter = value; });
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return MyInheritedWidget(
-//       counter: _counter,
-//       updateCounter: _updateCounter,
-//       child: Column(
-//         children: [
-//           CounterDisplay(),
-//           CounterButton(),
-//         ],
-//       ),
-//     );
-//   }
-// }
-
-// class CounterDisplay extends StatelessWidget {
-//   @override
-//   Widget build(BuildContext context) {
-//     final inherited = MyInheritedWidget.of(context)!;
-//     return Text('Counter: ${inherited.counter}');
-//   }
-// }
-
-// class CounterButton extends StatelessWidget {
-//   @override
-//   Widget build(BuildContext context) {
-//     final inherited = MyInheritedWidget.of(context)!;
-//     return ElevatedButton(
-//       onPressed: () => inherited.updateCounter(inherited.counter + 1),
-//       child: Text('Increment'),
-//     );
-//   }
-// }
-
-// void main() => runApp(MaterialApp(home: CounterApp()));
-
-
-// 3: Provider
-
-// class CounterModel extends ChangeNotifier {
-//   int _counter = 0;
-//   int get counter => _counter;
-
-//   void increment() {
-//     _counter++;
-//     notifyListeners();  
-//   }
-// }
-
-// void main() {
-//   runApp(
-//     ChangeNotifierProvider(
-//       create: (_) => CounterModel(),
-//       child: MaterialApp(home: CounterApp()),
-//     ),
-//   );
-// }
-
-// class CounterApp extends StatelessWidget {
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       body: Center(
-//         child: Column(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: [
-//             Consumer<CounterModel>(
-//               builder: (context, model, child) => Text('Counter: ${model.counter}'),
-//             ),
-//             ElevatedButton(
-//               onPressed: () => context.read<CounterModel>().increment(),
-//               child: Text('Increment'),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-// 4: Riverpod
-
-
-// final counterProvider = StateProvider<int>((ref) => 0);
-
-// void main() {
-//   runApp(ProviderScope(child: MaterialApp(home: CounterApp())));
-// }
-
-// class CounterApp extends ConsumerWidget {
-//   @override
-//   Widget build(BuildContext context, WidgetRef ref) {
-//     final counter = ref.watch(counterProvider);  // Theo dõi state
-//     return Scaffold(
-//       body: Center(
-//         child: Column(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: [
-//             Text('Counter: $counter'),
-//             ElevatedButton(
-//               onPressed: () => ref.read(counterProvider.notifier).state++,
-//               child: Text('Increment'),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-
-// 5: Bloc
-
-// abstract class CounterEvent {}
-// class IncrementEvent extends CounterEvent {}
-
-// class CounterState {
-//   final int counter;
-//   CounterState(this.counter);
-// }
-
-// class CounterBloc extends Bloc<CounterEvent, CounterState> {
-//   CounterBloc() : super(CounterState(0)) {
-//     on<IncrementEvent>((event, emit) => emit(CounterState(state.counter + 1)));
-//   }
-// }
-
-// void main() {
-//   runApp(MaterialApp(
-//     home: BlocProvider(
-//       create: (_) => CounterBloc(),
-//       child: CounterApp(),
-//     ),
-//   ));
-// }
-
-// class CounterApp extends StatelessWidget {
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       body: Center(
-//         child: Column(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: [
-//             BlocBuilder<CounterBloc, CounterState>(
-//               builder: (context, state) => Text('Counter: ${state.counter}'),
-//             ),
-//             ElevatedButton(
-//               onPressed: () => context.read<CounterBloc>().add(IncrementEvent()),
-//               child: Text('Increment'),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
